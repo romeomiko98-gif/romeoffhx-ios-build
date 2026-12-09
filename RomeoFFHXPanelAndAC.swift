@@ -3,6 +3,19 @@ import UIKit
 import SwiftUI
 import MachO
 
+@_cdecl("RomeoFFHXAutoEntry")
+public func RomeoFFHXAutoEntry() {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        RomeoFFHXBridge.shared.bootstrap()
+    }
+}
+
+private let _romeoFFHXConstructor: Void = {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        RomeoFFHXBridge.shared.bootstrap()
+    }
+}()
+
 final class RomeoAntiCheat {
     static let shared = RomeoAntiCheat()
     private var timer: Timer?
@@ -214,24 +227,41 @@ public final class RomeoFFHXBridge: NSObject {
     private let state = RomeoPanelState()
     private var win: UIWindow?
     private var open = false
+    private var acArmed = false
+    private var mountAttempts = 0
 
     @objc public func bootstrap() {
         DispatchQueue.main.async {
-            self.state.armAC()
-            self.mountBubble()
+            if !self.acArmed {
+                self.acArmed = true
+                self.state.armAC()
+            }
+            self.mountBubbleWithRetry()
+        }
+    }
+
+    private func mountBubbleWithRetry() {
+        if win != nil { return }
+        mountBubble()
+        if win == nil && mountAttempts < 20 {
+            mountAttempts += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.mountBubbleWithRetry()
+            }
         }
     }
 
     private func scene() -> UIWindowScene? {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.first { $0.activationState == .foregroundActive }
+            ?? scenes.first { $0.activationState == .foregroundInactive }
+            ?? scenes.first
     }
 
     private func mountBubble() {
         guard win == nil, let sc = scene() else { return }
         let w = PassWindow(windowScene: sc)
-        w.windowLevel = .alert + 1
+        w.windowLevel = .alert + 10
         w.backgroundColor = .clear
         w.isHidden = false
         let vc = UIViewController()
