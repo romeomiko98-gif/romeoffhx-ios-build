@@ -32,6 +32,7 @@ jobs:
             -module-name RomeoFFHX \
             -O \
             -framework UIKit \
+            -framework SwiftUI \
             -framework Foundation \
             -framework Security \
             RomeoFFHXPanelAndAC.swift \
