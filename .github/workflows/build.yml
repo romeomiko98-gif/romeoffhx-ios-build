@@ -3,29 +3,43 @@ name: Build RomeoFFHX iOS Dylib
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    paths:
+      - 'RomeoFFHXPanelAndAC.swift'
+      - '.github/workflows/build.yml'
 
 jobs:
   build-dylib:
-    runs-on: macos-15
+    runs-on: macos-latest
+    timeout-minutes: 15
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify Swift source file
+      - name: Select Xcode
         run: |
-          ls -la
-          test -f RomeoFFHXPanelAndAC.swift
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer || true
+          xcodebuild -version
+          swiftc --version
 
-      - name: Compile RomeoFFHX.dylib for arm64 iOS
+      - name: Compile RomeoFFHX.dylib (iOS arm64)
         run: |
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          swiftc -parse-as-library -dynamiclib \
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          swiftc \
             -target arm64-apple-ios15.0 \
-            -sdk "$SDK" \
+            -sdk "$SDK_PATH" \
+            -emit-library \
+            -module-name RomeoFFHX \
+            -O \
+            -framework UIKit \
+            -framework Foundation \
+            -framework Security \
             RomeoFFHXPanelAndAC.swift \
             -o RomeoFFHX.dylib
-          ls -lh RomeoFFHX.dylib
+
+      - name: Ad-hoc sign dylib
+        run: |
+          codesign --force --sign - RomeoFFHX.dylib
           file RomeoFFHX.dylib
 
       - name: Upload RomeoFFHX.dylib artifact
@@ -33,3 +47,4 @@ jobs:
         with:
           name: RomeoFFHX-dylib
           path: RomeoFFHX.dylib
+          if-no-files-found: error
