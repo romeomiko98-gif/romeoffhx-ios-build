@@ -229,21 +229,46 @@ public final class RomeoFFHXBridge: NSObject {
     private var open = false
     private var acArmed = false
     private var mountAttempts = 0
+    private var observerRegistered = false
 
     @objc public func bootstrap() {
         DispatchQueue.main.async {
+            if !self.observerRegistered {
+                self.observerRegistered = true
+                NotificationCenter.default.addObserver(
+                    self,
+                    selector: #selector(self.handleWindowAppeared),
+                    name: UIWindow.didBecomeVisibleNotification,
+                    object: nil
+                )
+            }
             if !self.acArmed {
                 self.acArmed = true
                 self.state.armAC()
             }
+            self.mountAttempts = 0
             self.mountBubbleWithRetry()
         }
     }
 
+    @objc private func handleWindowAppeared(_ note: Notification) {
+        guard let visibleWin = note.object as? UIWindow, visibleWin !== self.win else { return }
+        if let w = self.win {
+            w.windowLevel = .statusBar + 100
+            w.isHidden = false
+        } else {
+            self.mountBubble()
+        }
+    }
+
     private func mountBubbleWithRetry() {
-        if win != nil { return }
+        if win != nil {
+            win?.windowLevel = .statusBar + 100
+            win?.isHidden = false
+            return
+        }
         mountBubble()
-        if win == nil && mountAttempts < 20 {
+        if win == nil && mountAttempts < 30 {
             mountAttempts += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 self?.mountBubbleWithRetry()
@@ -261,7 +286,7 @@ public final class RomeoFFHXBridge: NSObject {
     private func mountBubble() {
         guard win == nil, let sc = scene() else { return }
         let w = PassWindow(windowScene: sc)
-        w.windowLevel = .alert + 10
+        w.windowLevel = .statusBar + 100
         w.backgroundColor = .clear
         w.isHidden = false
         let vc = UIViewController()
